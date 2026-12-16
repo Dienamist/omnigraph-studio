@@ -34,6 +34,7 @@ use ui::Disableable as _;
 use ui::{Clickable as _, Color, Icon, IconName, LabelCommon as _, PopoverMenu, h_flex, v_flex};
 
 use crate::conversation::{EntryKind, Fold, Item, Phase, Step, ToolCall, ToolStatus, Trace};
+use crate::looking::SHARED_ABOUT;
 use crate::motion::{self, Disclosure, LINE, arrival};
 use crate::panel::{AgentChatPanel, DETAIL_LINES, Face, TileKey};
 use gpui::Focusable as _;
@@ -443,7 +444,12 @@ impl AgentChatPanel {
                         .on_click(|_, window, cx| window.dispatch_action(Box::new(PlayDemo), cx)),
                 );
         }
-        let note = crate::launch::reach(provider, live.shown_access(), live.demo);
+        let note = crate::launch::reach(
+            provider,
+            live.shown_access(),
+            live.demo,
+            live.shown_control(cx),
+        );
         ds::empty_state(provider_icon(provider), info.label)
             .child(
                 div()
@@ -476,8 +482,9 @@ impl AgentChatPanel {
         let appeared = entry.appeared;
         let first = index == 0;
         let (content, top, rise): (AnyElement, f32, f32) = match &entry.kind {
-            EntryKind::User(text) => (
-                self.render_prompt(text, cx).into_any_element(),
+            EntryKind::User { text, shared } => (
+                self.render_prompt(text, shared.as_deref(), cx)
+                    .into_any_element(),
                 if first { space::LG } else { space::XXL },
                 space::LG,
             ),
@@ -525,8 +532,25 @@ impl AgentChatPanel {
     }
 
     /// The person's message: at the right on a soft fill; a pill while it is one line, a
-    /// card's corner once it wraps (square with square corners).
-    fn render_prompt(&self, text: &str, cx: &App) -> impl IntoElement {
+    /// card's corner once it wraps (square with square corners). Under it, when Studio shared
+    /// what the person was looking at with it, a chip that says what (spec 056).
+    fn render_prompt(&self, text: &str, shared: Option<&str>, cx: &App) -> impl IntoElement {
+        v_flex()
+            .w_full()
+            .child(self.render_bubble(text, cx))
+            .when_some(shared, |column, shared| {
+                column.child(
+                    h_flex().w_full().justify_end().pt(px(space::XS)).child(
+                        div()
+                            .id("agent-shared")
+                            .child(ds::meta(IconName::Eye, shared.to_owned()))
+                            .tip(ds::tooltip(SHARED_ABOUT)),
+                    ),
+                )
+            })
+    }
+
+    fn render_bubble(&self, text: &str, cx: &App) -> impl IntoElement {
         let fill = ink(Ink::Edge, cx);
         let corner = radii(cx).md;
         h_flex()
