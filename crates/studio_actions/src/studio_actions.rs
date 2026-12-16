@@ -1823,6 +1823,8 @@ pub mod agent_chat {
             Deny: person(Outside),
             /// Skip the agent's question.
             SkipQuestion: person(Outside),
+            /// Answer the agent's question with every option picked, where it takes several.
+            AnswerQuestion: person(Outside),
             /// Talk to Claude Code on this computer.
             UseClaudeCode: person(Outside),
             /// Talk to Codex on this computer.
@@ -1833,7 +1835,8 @@ pub mod agent_chat {
         ]
     );
 
-    /// Answer the agent's question with one of its options, counted from zero.
+    /// Answer the agent's question with one of its options, counted from zero; where it takes
+    /// several, pick or unpick that option.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
     #[action(namespace = studio_agent_chat)]
     pub struct ChooseOption {
