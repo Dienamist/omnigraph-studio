@@ -1,0 +1,26 @@
+Live check: Claude Code driving Studio through omnigraph-studio (spec 055 step 4)
+
+$ omnigraph-studio --help; omnigraph-studio skill show
+$ omnigraph-studio view --json; omnigraph --target /src/omnigraph-studio/dev/.data/graphs/knowledge.01MA1XRAPBJ40GRW6NAV0041T2.omni schema show 2>&1 | head -60
+$ omnigraph-studio describe studio_graph::OpenView --json; omnigraph-studio describe studio_graph::ShowView
+$ omnigraph-studio do studio_graph::OpenType type_name=Project --json
+$ omnigraph-studio do studio_graph::OpenView --json --args '{"view":{"type":"Project","shape":"cards","filters":[{"property":"status","op":"eq","value":"active"}],"sort":{"property":"name"}}}'; omnigraph-studio view --json
+$ omnigraph-studio do studio_graph::OpenView --json --args '{"view":{"type":"Project","shape":"table","filters":[{"property":"status","op":"eq","value":"active"}],"sort":{"property":"name"}}}'; omnigraph-studio view --json | grep -E '"(id|view|active)"|status|descending'
+$ omnigraph-studio do studio_graph::ShowView --tab tab:12884901897 --json --args '{"view":{"type":"Project","shape":"table","filters":[{"property":"status","op":"eq","value":"paused"}],"sort":{"property":"started","descending":true}}}'; omnigraph-studio do studio::ActivateTab tab=tab:4294967345 --json; omnigraph-studio do studio_graph::ShowNodeOnCanvas type_name=Project id=project-00002 --json
+$ omnigraph-studio do studio_canvas::ExpandNeighbourhood --tab tab:4294967481 --json; sleep 2; omnigraph-studio view --json | grep -v '"link"'
+
+--- agent's answer ---
+I did all six steps in `window:4294967297`, which shows `server:http://127.0.0.1:8787/knowledge` on branch `main`. It was the only window and it had the focus. Studio refused and declined nothing: every call went through, so I have nothing to quote. I saved nothing.
+
+The window now has four tabs, in this order:
+
+1. **`tab:4294967345`, the Project table, unfiltered.** It is a table with no filters, no sort and no grouping. This is the one I brought back to the front in step 5.
+2. **`tab:4294967401`, the active projects as cards.** It is a cards view, filtered to `status eq active` and sorted by `name` ascending.
+3. **`tab:12884901897`, a Project table.** It is a table, filtered to `status eq paused` and sorted by `started` descending, so the newest start date comes first. It opened in step 3 as the active projects sorted by `name`, and in step 4 I changed it in place to paused.
+4. **`tab:4294967481`, the canvas for `project-00002`.** It is a canvas of the node `Project` / `project-00002`, which is its root. The only node expanded is `project-00002` itself. The relationships open on it are `in:Contributes` and `in:Owns`, with no limits. The canvas draws 8 nodes. It is fitted, centred at `[0, 0]`, at zoom 1.1. `project-00002` is selected, and nothing is marked, hidden or pinned.
+
+The canvas is the tab in front now, because step 6 came after step 5. The unfiltered table was in front only between those two steps.
+
+I closed no tabs, so all four stay open.
+
+turns 9 duration_ms 19893
