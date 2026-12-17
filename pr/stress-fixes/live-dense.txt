@@ -1,0 +1,68 @@
+$ ShowNodeOnCanvas Topic topic-0000 (s3 15:18; a wrong id)
+{
+  "error": {
+    "code": "declined",
+    "message": "No Topic with key topic-0000 at this commit."
+  }
+}
+exit 1
+$ ShowNodeOnCanvas Topic topic-00331 (s3 15:19:06)
+{
+  "window": "window:4294967297",
+  "revision": 5,
+  "changed": {
+    "tabs_opened": [
+      "tab:4294967346"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:4294967346"
+    }
+  }
+}
+$ ExpandNeighbourhood depth=2 --tab tab:4294967346 (s3: answered changed, expanded one level, asked no one)
+{
+  "window": "window:4294967297",
+  "revision": 8,
+  "changed": {
+    "tabs_changed": [
+      "tab:4294967346"
+    ]
+  },
+  "pending": [
+    "Studio asks the person first, and does it only if they agree. Read `view` again later to see whether they did."
+  ]
+}
+$S do studio_canvas::ExpandNeighbourhood --tab $K --json --args   0.00s user 0.04s system 21% cpu 0.188 total
+exit 0
+$ view --window: the canvas
+drawn 90 expanded 1 capped None pending None
+limits 11
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:AboutTopic", "count": 837, "drawn": 8, "not_shown": 829}
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:Broader", "count": 135, "drawn": 8, "not_shown": 127}
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:Contrasts", "count": 72, "drawn": 8, "not_shown": 64}
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:CritiquesTopic", "count": 126, "drawn": 8, "not_shown": 118}
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:ExpertIn", "count": 277, "drawn": 8, "not_shown": 269}
+  {"node": {"type_name": "Topic", "id": "topic-00331"}, "relationship": "in:FocusesOn", "count": 142, "drawn": 8, "not_shown": 134}
+$ ShowNodeOnCanvas Topic topic-00331
+1
+$ ExpandNeighbourhood depth=1 --tab tab:4294967346
+1
+$ ExpandNeighbourhood depth=2 confirm=true --tab tab:4294967346 (s3: answered 'declined: changed nothing', then drew 1,408)
+{
+  "window": "window:4294967297",
+  "revision": 10,
+  "changed": {
+    "tabs_changed": [
+      "tab:4294967346"
+    ]
+  },
+  "pending": [
+    "tab:4294967346: the canvas opens an expansion's second level from 14 relationships once their neighbours are read"
+  ]
+}
+exit 0 after 0.0 s
+$ view, right after
+drawn 90 capped None pending second_level 0 reading True
+$ view, after it landed
+drawn 1334 expanded 90 capped {'not_shown': 16, 'limit': 2000} pending None limits 56

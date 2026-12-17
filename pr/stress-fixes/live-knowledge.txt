@@ -1,0 +1,175 @@
+$ do studio_graph::OpenView (cards, sort created_at) -- transcript s1 14:45:10
+{
+  "error": {
+    "code": "declined",
+    "message": "Project's rows cannot be ordered by created_at."
+  }
+}
+exit 1
+$ do studio_graph::OpenView (table, sort created_at)
+{
+  "error": {
+    "code": "declined",
+    "message": "Project's rows cannot be ordered by created_at."
+  }
+}
+exit 1
+$ view (Studio still answers)
+revision 1 tabs 0
+$ OpenView cards active, newest started (14:55:16)
+{
+  "window": "window:4294967297",
+  "revision": 2,
+  "changed": {
+    "tabs_opened": [
+      "tab:12884901986"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:12884901986"
+    }
+  }
+}
+$ OpenAsTable --tab tab:12884901986 (15:01:13)
+{
+  "window": "window:4294967297",
+  "revision": 3,
+  "changed": {
+    "tabs_opened": [
+      "tab:12884901897"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:12884901897"
+    }
+  }
+}
+$ ShowView --tab tab:12884901897 paused, oldest first (15:01:46)
+{
+  "window": "window:4294967297",
+  "revision": 4,
+  "changed": {
+    "tabs_changed": [
+      "tab:12884901897"
+    ]
+  }
+}
+$ OpenView Person grouped by title, email hidden (15:10:43)
+{
+  "window": "window:4294967297",
+  "revision": 5,
+  "changed": {
+    "tabs_opened": [
+      "tab:4294967427"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:4294967427"
+    }
+  }
+}
+$ OpenAsCards --tab tab:4294967427 (15:10:51)
+{
+  "window": "window:4294967297",
+  "revision": 6,
+  "changed": {
+    "tabs_opened": [
+      "tab:4294967481"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:4294967481"
+    },
+    "left_out": [
+      "group_by",
+      "hidden"
+    ]
+  }
+}
+$ view: each tab
+tab:12884901986 cards {"shape": "cards", "type": "Project", "filters": [{"property": "status", "op": "eq", "value": "active"}], "sort": {"property": "started", "descending": true}}
+tab:12884901897 table {"type": "Project", "filters": [{"property": "status", "op": "eq", "value": "paused"}], "sort": {"property": "started", "descending": false}}
+tab:4294967427 table {"type": "Person", "group_by": "title", "hidden": ["email"]}
+tab:4294967481 cards {"shape": "cards", "type": "Person"}
+paused table tab:12884901897 still open: 1
+$ ShowNodeOnCanvas Company company-0003 (a wrong id; s3 15:18)
+{
+  "error": {
+    "code": "declined",
+    "message": "No Company with key company-0003 at this commit."
+  }
+}
+exit 1
+$ ShowNodeOnCanvas Company company-00003
+{
+  "window": "window:4294967297",
+  "revision": 9,
+  "changed": {
+    "tabs_opened": [
+      "tab:4294967505"
+    ],
+    "focus": {
+      "window": "window:4294967297",
+      "tab": "tab:4294967505"
+    }
+  },
+  "pending": [
+    "tab:4294967505: the canvas is reading; it draws more as the reads land"
+  ]
+}
+$ ExpandNeighbourhood depth=3 --tab tab:4294967505
+{
+  "error": {
+    "code": "declined",
+    "message": "An expansion opens one level (depth 1) or two (depth 2), not 3."
+  }
+}
+exit 1
+$ ExpandNeighbourhood depth=1 --tab tab:4294967505
+{
+  "window": "window:4294967297",
+  "revision": 11,
+  "changed": {
+    "tabs_changed": [
+      "tab:4294967505"
+    ]
+  },
+  "pending": [
+    "tab:4294967505: the canvas is reading; it draws more as the reads land"
+  ]
+}
+exit 0
+$ ExpandNeighbourhood depth=2 confirm=true --tab tab:4294967505 (s3: answered declined, then expanded after)
+{
+  "window": "window:4294967297",
+  "revision": 18,
+  "changed": {
+    "tabs_changed": [
+      "tab:4294967505"
+    ]
+  }
+}
+exit 0
+$ view: the canvas
+{
+ "root": {
+  "type_name": "Company",
+  "id": "company-00003"
+ },
+ "drawn": 81,
+ "limits": [
+  {
+   "node": {
+    "type_name": "Company",
+    "id": "company-00003"
+   },
+   "relationship": "in:WorksAt",
+   "count": 18,
+   "drawn": 8,
+   "not_shown": 10
+  }
+ ],
+ "capped": null,
+ "pending": null
+}
+expanded 11
