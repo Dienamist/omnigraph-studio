@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use studio_actions::registry::{self, Reach};
 use studio_settings::StudioSettings;
 use studio_workspace::workspace_snapshot::{
-    RevisionChanged, SnapshotRevision, WorkspaceSnapshot, tab_id, window_id,
+    self, RevisionChanged, SnapshotRevision, WorkspaceSnapshot, tab_id, window_id,
 };
 
 use crate::activity::{self, Activity, Outcome};
@@ -187,7 +187,7 @@ fn events(cx: &mut App) -> Answer {
             cx.global_mut::<ControlSocket>().feeding = Some(subscription);
         }
     }
-    Ok(json!({"revision": revision}))
+    Ok(json!({"revision": revision, "epoch": workspace_snapshot::epoch()}))
 }
 
 #[derive(Deserialize)]
@@ -276,7 +276,8 @@ async fn run_recorded(raw: &Value, record: Option<u64>, cx: &mut AsyncApp) -> An
         let after = (snapshot(cx), views(cx), live_tabs(cx));
         let changed = changes::changed(moment(&ran.before), moment(&after), &ran.window);
         mark_opened_by_program(&changed.tabs_opened, cx);
-        Ok(json!({"window": ran.window, "revision": after.0.revision, "changed": changed}))
+        Ok(json!({"window": ran.window, "revision": after.0.revision,
+                  "epoch": after.0.epoch, "changed": changed}))
     })
 }
 
@@ -930,6 +931,30 @@ mod tests {
                 "{secret} reached the activity: {said}"
             );
         }
+    /// `view`, every `do` answer and `events` name this Studio by its epoch, one for the process:
+    /// the revision and the window and tab ids start again in a Studio that restarted, so an agent
+    /// compares a revision only under the epoch it read it with (agent stress test, 2026-12-17).
+    #[gpui::test]
+    fn every_answer_names_its_studio_by_an_epoch(cx: &mut TestAppContext) {
+        let (workspace, cx, _dir) = studio(true, cx);
+        let epoch = workspace_snapshot::epoch();
+        assert!(!epoch.is_empty());
+        let view = call("view", json!({}), cx).unwrap();
+        assert_eq!(view["epoch"], epoch);
+        let tab = open_tab(&workspace, "Person", cx);
+        let done = call(
+            "do",
+            json!({"name": "studio::CloseTab", "args": {"tab": tab}}),
+            cx,
+        )
+        .unwrap();
+        assert_eq!(done["epoch"], epoch);
+        assert_eq!(call("events", json!(null), cx).unwrap()["epoch"], epoch);
+        assert_eq!(
+            call("view", json!({}), cx).unwrap()["epoch"],
+            epoch,
+            "the same while the process runs"
+        );
     }
 
     /// `events` answers with the revision now, and the control socket's watch follows every rise.

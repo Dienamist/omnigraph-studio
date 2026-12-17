@@ -38,7 +38,7 @@ person unpacked Studio.
 ```
 omnigraph-studio view [--window W] [--json]       what the windows show, by identifiers
 omnigraph-studio do <name> [key=value …] [--args JSON] [--window W] [--json]
-omnigraph-studio events                           a line {"revision": n} at each change
+omnigraph-studio events                           a line {"revision", "epoch"} at each change
 omnigraph-studio actions [--json]                 the actions below, with their schemas
 omnigraph-studio describe <name> [--json]         one action, its arguments and an example
 omnigraph-studio skill show                       this guide
@@ -57,18 +57,21 @@ closes.
 ## What `view` says
 
 Each window: its `id` (`window:3`), whether it is `focused`, the `graph` it shows by its key
-(`server:<url>/<graph>`, or a cluster's) and `branch`, the graphs open `behind` it, and its
-`panes`, each with its `tabs`. A tab has an `id` (`tab:12`), the `thing` it shows (`"schema"`,
-`{"type": …}`, `{"node": {"type": …, "id": …}}`, `{"branch": …}`, `{"commit": …}`, or null), the
-`view` it shows it as (`table`, `cards`, `page`, `tree`, `canvas`, …), a `link` that opens it
-again, the commit it is held `at_commit`, and whether it holds `unsaved` work. `views` lists
-each graph's saved views. `revision` rises by one at every change to any of it. It holds no
-row values and no text: read those with the `omnigraph` CLI.
+(`server:<url>/<graph>`, or a cluster's) and `branch`, the graphs open `behind` it (each with
+its `graph`, `branch` and `panes`), and its `panes`, each with its `tabs`. A tab has an `id`
+(`tab:12`), the `thing` it shows (`"schema"`, `{"type": …}`, `{"node": {"type": …, "id": …}}`,
+`{"branch": …}`, `{"commit": …}`, or null), the `view` it shows it as (`table`, `cards`,
+`page`, `tree`, `canvas`, …), a `link` that opens it again, the commit it is held `at_commit`,
+and whether it holds `unsaved` work. `views` lists each graph's saved views. `revision` rises
+by one at every change to any of it. `epoch` names this Studio process: when it differs from
+the one you read before, Studio restarted, and the revision and every window and tab id started
+again. It holds no row values and no text: read those with the `omnigraph` CLI.
 
-`do` answers with the `window` it acted in, the new `revision`, and what `changed`: tabs opened
-and closed, the tab in front, views created and changed. An action acts only in that window.
-One that declines there (a taken view name, text that no longer fits, a graph another window
-has open) changes nothing, answers `declined` with why, and tells the person the same.
+`do` answers with the `window` it acted in, the new `revision` and the `epoch`, and what
+`changed`: tabs opened and closed, the tab in front, views created and changed. An action acts
+only in that window. One that declines there (a taken view name, text that no longer fits, a
+graph another window has open) changes nothing, answers `declined` with why, and tells the
+person the same.
 
 To show what a tab's `link` names, or any `omnigraph-studio://` link, in a window, use
 `studio::ShowLink`; to show a graph of the person's list, `studio::ShowListedGraph` with its
@@ -81,8 +84,10 @@ who opens the link themselves.
   shows). Otherwise act in the focused one, and say which window you acted in. When Studio
   answers `ambiguous`, ask the person which of the candidates they mean. A graph another window
   has open is that window's: act there.
-- Read `view` before acting. After a call that timed out, read `view` and compare the revision
-  before you call again: the call may have run.
+- Read `view` before acting. After a call that timed out, read `view` and compare its `epoch`
+  and `revision` with the last you read before you call again. Under the same epoch, a higher
+  revision means the call may have run. Under another epoch Studio restarted: the window and tab
+  ids you hold name nothing now, and what the call did may be gone, so act from this `view`.
 - Close only tabs you opened, with `studio::CloseTab`. A tab you opened says so to the person
   until they focus it.
 - Graph writes go through the `omnigraph` CLI. Studio offers agents none.
