@@ -577,14 +577,18 @@ impl Global for Declined {}
 /// Says that the action running declined, with the reason it also gives the person in its
 /// window (a toast, a notice). Only the first reason is kept; with no caller listening, it is
 /// the person's alone.
-pub fn decline(reason: impl Into<String>, cx: &mut App) {
+///
+/// Whether a program's call is listening ([`listen`]), so it hears this decline, or the first
+/// one given while it ran.
+pub fn decline(reason: impl Into<String>, cx: &mut App) -> bool {
     if !cx.has_global::<Declined>() {
-        return;
+        return false;
     }
     let declined = cx.global_mut::<Declined>();
     if declined.listening && declined.reason.is_none() {
         declined.reason = Some(reason.into());
     }
+    declined.listening
 }
 
 /// Listens for an action to decline ([`decline`]) until [`declined`] is asked.
