@@ -13,6 +13,7 @@ use studio_workspace::workspace_snapshot::{
     RevisionChanged, SnapshotRevision, WorkspaceSnapshot, tab_id, window_id,
 };
 
+use crate::activity::{self, Activity, Outcome};
 use crate::changes::{self, Tabs, Views};
 use crate::check::check;
 use crate::endpoint::{self, Listener, Place};
@@ -197,6 +198,10 @@ struct DoParams {
     args: Option<Value>,
     #[serde(default)]
     window: Option<String>,
+    /// Who asks, by its own name: an untrusted label the status bar shows, and nothing else reads
+    /// (`activity::caller_label`).
+    #[serde(default)]
+    caller: Option<String>,
 }
 
 /// What a `do` checked and ran, and Studio before it.
@@ -237,7 +242,33 @@ fn live_tabs(cx: &App) -> Tabs {
 /// the dispatch and the answer. What an action starts that lands later (a read's rows) is not
 /// in the answer; `events` says when the revision rises again.
 async fn run(raw: &Value, cx: &mut AsyncApp) -> Answer {
-    let ran = cx.update(|cx| check_and_dispatch(raw, cx))?;
+    let record = cx.update(|cx| begin(raw, cx));
+    let answer = run_recorded(raw, record, cx).await;
+    if let Some(id) = record {
+        let outcome = Outcome::of(answer.as_ref().err());
+        cx.update(|cx| {
+            let now = cx.background_executor().now();
+            Activity::global(cx).update(cx, |activity, cx| activity.end(id, outcome, now, cx));
+        });
+    }
+    answer
+}
+
+/// Begins the activity record of a `do` the gate lets through, for an action the registry has:
+/// a name it does not have is the caller's text, which the status bar never shows.
+fn begin(raw: &Value, cx: &mut App) -> Option<u64> {
+    if !enabled(cx) {
+        return None;
+    }
+    let call: DoParams = serde_json::from_value(raw.clone()).ok()?;
+    let (action, _) = registry::entries().find(|(name, _)| *name == call.name)?;
+    let caller = activity::caller_label(call.caller.as_deref());
+    let now = cx.background_executor().now();
+    Some(Activity::global(cx).update(cx, |activity, cx| activity.begin(caller, action, now, cx)))
+}
+
+async fn run_recorded(raw: &Value, record: Option<u64>, cx: &mut AsyncApp) -> Answer {
+    let ran = cx.update(|cx| check_and_dispatch(raw, record, cx))?;
     cx.update(|cx| {
         if let Some(reason) = registry::declined(cx) {
             return Err(CallError::new(Code::Declined, reason));
@@ -249,9 +280,11 @@ async fn run(raw: &Value, cx: &mut AsyncApp) -> Answer {
     })
 }
 
-fn check_and_dispatch(raw: &Value, cx: &mut App) -> Result<Ran, CallError> {
+fn check_and_dispatch(raw: &Value, record: Option<u64>, cx: &mut App) -> Result<Ran, CallError> {
     gate(cx)?;
-    let DoParams { name, args, window } = params(raw)?;
+    let DoParams {
+        name, args, window, ..
+    } = params(raw)?;
     let offered = registry::entry(&name).map(|entry| entry.reach());
     match offered {
         Some(Reach::Agents(_)) => {}
@@ -279,6 +312,16 @@ fn check_and_dispatch(raw: &Value, cx: &mut App) -> Result<Ran, CallError> {
     check(&args, &schema).map_err(|mismatch| bad_args(&mismatch.field, mismatch.to_string()))?;
     let before = (snapshot(cx), views(cx), live_tabs(cx));
     let window = resolve(&before.0, window.as_deref())?;
+    if let Some(id) = record {
+        let graph = before
+            .0
+            .windows
+            .iter()
+            .find(|shown| shown.id == window)
+            .and_then(|shown| shown.graph.clone());
+        let place = window.clone();
+        Activity::global(cx).update(cx, |activity, cx| activity.place(id, place, graph, cx));
+    }
     let handle = studio_workspace::workspaces(cx)
         .into_iter()
         .map(|(_, handle)| handle)
@@ -776,6 +819,117 @@ mod tests {
         let blank = call("do", json!({"name": "studio::GoBack", "window": ""}), cx)
             .expect_err("a blank window");
         assert_eq!(blank.code, Code::WindowNotFound);
+    }
+
+    /// The records of `do` calls so far, oldest first.
+    fn records(cx: &mut VisualTestContext) -> Vec<activity::Record> {
+        cx.update(|_, cx| {
+            let activity = Activity::global(cx);
+            activity.read(cx).records().iter().cloned().collect()
+        })
+    }
+
+    /// Every `do` the gate lets through, for an action the registry has, is one record: who
+    /// asked, by its own name, the action, the window and how it ended. A decline keeps the words
+    /// the window gave the person; a refusal before the action ran, fixed words. A name the
+    /// registry lacks is the caller's own text, and makes no record; nor does a call the gate
+    /// refuses.
+    #[gpui::test]
+    fn each_call_is_a_record_of_who_did_what_and_how_it_ended(cx: &mut TestAppContext) {
+        let (workspace, cx, _dir) = studio(true, cx);
+        let tab = open_tab(&workspace, "Person", cx);
+        let run = |params: Value, cx: &mut VisualTestContext| call("do", params, cx);
+        run(
+            json!({"name": "studio::CloseTab", "args": {"tab": tab}, "caller": "Agent panel"}),
+            cx,
+        )
+        .unwrap();
+        run(
+            json!({"name": "studio::CloseTab", "args": {"tab": "tab:404"}, "caller": "claude"}),
+            cx,
+        )
+        .unwrap_err();
+        run(json!({"name": "studio::Quit", "caller": "claude"}), cx).unwrap_err();
+        run(
+            json!({"name": "studio::NoSuchAction", "caller": "claude"}),
+            cx,
+        )
+        .unwrap_err();
+        cx.update(|_, cx| set_enabled(false, cx));
+        run(
+            json!({"name": "studio::CloseTab", "args": {"tab": tab}}),
+            cx,
+        )
+        .unwrap_err();
+
+        let window = cx.update(|window, _| window_id(window.window_handle()));
+        let shown: Vec<_> = records(cx)
+            .into_iter()
+            .map(|record| (record.caller, record.action, record.window, record.outcome))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (
+                    "Agent panel".to_owned(),
+                    "studio::CloseTab",
+                    Some(window.clone()),
+                    Some(activity::Outcome::Done)
+                ),
+                (
+                    "claude".to_owned(),
+                    "studio::CloseTab",
+                    Some(window),
+                    Some(activity::Outcome::Declined(
+                        "This window has no tab tab:404. `view` lists the tabs it shows.".into()
+                    ))
+                ),
+                (
+                    "claude".to_owned(),
+                    "studio::Quit",
+                    None,
+                    Some(activity::Outcome::Declined(
+                        "it is the person's alone".into()
+                    ))
+                ),
+            ]
+        );
+    }
+
+    /// No row value and no query text a call carries reaches what the status bar and its list
+    /// show: the record holds the caller's label, the action's registry name, the window and the
+    /// outcome, and a refusal before the action ran is said in fixed words.
+    #[gpui::test]
+    fn no_row_or_query_text_reaches_the_activity(cx: &mut TestAppContext) {
+        let (_, cx, _dir) = studio(true, cx);
+        let secrets = ["Acme Holdings", "secret_rows", "Ada Lovelace"];
+        for params in [
+            json!({"name": "studio_graph::NewQueryWithText",
+                   "args": {"text": "query secret_rows() { match { $p: Person } return { $p } }"}}),
+            json!({"name": "studio_graph::CreateView", "args": {
+                "graph": "server:http://127.0.0.1:8787/dev",
+                "view": {"name": "Ada Lovelace", "type": "Person",
+                         "filters": [{"property": "owner", "op": "eq", "value": "Acme Holdings"}]}}}),
+            json!({"name": "studio_graph::OpenType",
+                   "args": {"type_name": "Person", "filter_id": 7, "via": "Acme Holdings"}}),
+        ] {
+            call("do", params, cx).unwrap_err();
+        }
+        let now = cx.update(|_, cx| cx.background_executor().now());
+        let records = records(cx);
+        assert_eq!(records.len(), 3, "each call is recorded");
+        let mut said = format!("{records:?}");
+        let glance = activity::glance(records.iter(), now);
+        said.push_str(&format!("{:?}", activity::words(&glance)));
+        for record in &records {
+            said.push_str(&format!("{:?}", activity::row(record, now, "window:1")));
+        }
+        for secret in secrets {
+            assert!(
+                !said.contains(secret),
+                "{secret} reached the activity: {said}"
+            );
+        }
     }
 
     /// `events` answers with the revision now, and the control socket's watch follows every rise.

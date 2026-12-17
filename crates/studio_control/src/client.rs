@@ -7,7 +7,7 @@
 //! omnigraph-studio actions [--json]
 //! omnigraph-studio describe <name> [--json]
 //! omnigraph-studio view [--window W] [--json]
-//! omnigraph-studio do <name> [key=value …] [--args JSON] [--window W] [--json]
+//! omnigraph-studio do <name> [key=value …] [--args JSON] [--window W] [--caller NAME] [--json]
 //! omnigraph-studio events
 //! omnigraph-studio skill show
 //! ```
@@ -45,7 +45,7 @@ Commands that talk to the running Studio through its control socket, while
 Settings › Control › Allow other programs, such as agents, to control Studio
 is on (as it is unless turned off):
   view [--window W] [--json]       What Studio's windows show, by identifiers
-  do <name> [key=value …] [--args JSON] [--window W] [--json]
+  do <name> [key=value …] [--args JSON] [--window W] [--caller NAME] [--json]
                                    Run an action offered to agents
   events                           A line {\"revision\": n} each time what `view`
                                    describes changes
@@ -56,6 +56,9 @@ Commands that need no running Studio:
   skill show                       The guide for agents
 
 Studio's palette command \"Studio: install command\" puts omnigraph-studio on PATH.
+
+`do` names its caller to Studio, which shows the name beside the action in its status bar:
+--caller NAME, else $OMNIGRAPH_STUDIO_CALLER, else the program that ran omnigraph-studio.
 
 Exit codes: 0 done, 1 refused or failed, 2 bad command line or arguments,
 3 window not found or ambiguous (nothing done), 4 Studio not running or its
@@ -164,6 +167,8 @@ struct Parsed {
     positional: Vec<String>,
     json: bool,
     window: Option<String>,
+    /// The name a `do` gives Studio for its caller (`caller`).
+    caller: Option<String>,
     args: Option<String>,
 }
 
@@ -183,10 +188,13 @@ impl Parsed {
             match arg.as_str() {
                 "--json" => parsed.json = true,
                 "--window" => parsed.window = Some(value("--window")?),
+                "--caller" => parsed.caller = Some(value("--caller")?),
                 "--args" => parsed.args = Some(value("--args")?),
                 option if option.starts_with("--") => {
                     if let Some(window) = option.strip_prefix("--window=") {
                         parsed.window = Some(window.to_owned());
+                    } else if let Some(caller) = option.strip_prefix("--caller=") {
+                        parsed.caller = Some(caller.to_owned());
                     } else if let Some(args) = option.strip_prefix("--args=") {
                         parsed.args = Some(args.to_owned());
                     } else {
@@ -221,6 +229,9 @@ impl Parsed {
                 }
                 Ok(())
             };
+        if parsed.caller.is_some() && parsed.command != "do" {
+            return Err(format!("`{}` takes no --caller.", parsed.command));
+        }
         match parsed.command.as_str() {
             "help" | "--help" => takes(false, false, false, 0..=0)?,
             "actions" => takes(true, false, false, 0..=0)?,
@@ -749,7 +760,18 @@ fn run_action(
             crate::registry_revision()
         )?;
     }
-    let params = json!({"name": name, "args": args, "window": parsed.window});
+    let mut params = json!({"name": name, "args": args, "window": parsed.window});
+    // Who asks, as Studio's status bar names it: the name given, else the program that ran this;
+    // sent only to a Studio whose `help` says `do` takes it.
+    let takes_caller = help["do"]
+        .as_array()
+        .is_some_and(|takes| takes.iter().any(|param| param == "caller"));
+    if takes_caller {
+        params["caller"] = json!(crate::caller::name(
+            parsed.caller.as_deref(),
+            std::env::var(crate::caller::ENV).ok()
+        ));
+    }
     match socket.call("do", params) {
         Ok(Ok(result)) => {
             if parsed.json {
@@ -1161,6 +1183,47 @@ mod tests {
         });
         assert_eq!(run(&place, &close).0, EXIT_DONE);
         assert_eq!(*asked.lock().unwrap(), ["help", "do"]);
+
+        // `caller` goes only to a Studio whose `help` lists it among `do`'s parameters: an older
+        // one refuses a parameter it does not know (spec 055).
+        fn echo(call: &Value, takes: bool) -> String {
+            match call["method"].as_str() {
+                Some("help") if takes => json!({"id": call["id"], "result": {
+                "registry": crate::registry_revision(), "do": crate::protocol::DO_PARAMS}})
+                .to_string(),
+                Some("help") => help(call),
+                _ => json!({"id": call["id"], "result": {"window": "window:1", "revision": 2,
+                "changed": {}, "sent": call["params"]}})
+                .to_string(),
+            }
+        }
+        fn echo_takes(call: &Value) -> String {
+            echo(call, true)
+        }
+        fn echo_old(call: &Value) -> String {
+            echo(call, false)
+        }
+        let sent = |place: &Place| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let args = [
+                "do",
+                "studio::CloseTab",
+                "tab=tab:3",
+                "--caller",
+                "my script",
+                "--json",
+            ];
+            assert_eq!(command(&line(&args), place, &mut out, &mut err), EXIT_DONE);
+            serde_json::from_slice::<Value>(&out).unwrap()["sent"].clone()
+        };
+        let (_dir, place, _) = scripted(echo_takes);
+        assert_eq!(sent(&place)["caller"], "my script");
+        let (_dir, place, _) = scripted(echo_old);
+        assert_eq!(
+            sent(&place).get("caller"),
+            None,
+            "an older Studio is sent none"
+        );
     }
 
     /// `key=value` reads each value by its argument's type, over `--args`.
