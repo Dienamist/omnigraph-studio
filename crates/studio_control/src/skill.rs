@@ -57,21 +57,24 @@ closes.
 ## What `view` says
 
 Each window: its `id` (`window:3`), whether it is `focused`, the `graph` it shows by its key
-(`server:<url>/<graph>`, or a cluster's) and `branch`, the graphs open `behind` it (each with
-its `graph`, `branch` and `panes`), and its `panes`, each with its `tabs`. A tab has an `id`
-(`tab:12`), the `thing` it shows (`"schema"`, `{"type": …}`, `{"node": {"type": …, "id": …}}`,
-`{"branch": …}`, `{"commit": …}`, or null), the `view` it shows it as (`table`, `cards`,
-`page`, `tree`, `canvas`, …), a `link` that opens it again, the commit it is held `at_commit`,
-and whether it holds `unsaved` work. `views` lists each graph's saved views. `revision` rises
-by one at every change to any of it. `epoch` names this Studio process: when it differs from
-the one you read before, Studio restarted, and the revision and every window and tab id started
-again. It holds no row values and no text: read those with the `omnigraph` CLI.
+(`server:<url>/<graph>`, or a cluster's) and `branch`, its `server` (whether Studio reaches the
+graph's server: `ready`, or another `state` such as `unreachable` with `why`), the graphs open
+`behind` it (each with its `graph`, `branch` and `panes`), and its `panes`, each with its
+`tabs`. A tab has an `id` (`tab:12`), the `thing` it shows (`"schema"`, `{"type": …}`,
+`{"node": {"type": …, "id": …}}`, `{"branch": …}`, `{"commit": …}`, or null), the `view` it
+shows it as (`table`, `cards`, `page`, `tree`, `canvas`, …), a `link` that opens it again, the
+commit it is held `at_commit`, and whether it holds `unsaved` work. `views` lists each graph's
+saved views. `revision` rises by one at every change to any of it. `epoch` names this Studio
+process: when it differs from the one you read before, Studio restarted, and the revision and
+every window and tab id started again. It holds no row values and no text: read those with the
+`omnigraph` CLI.
 
 `do` answers with the `window` it acted in, the new `revision` and the `epoch`, and what
 `changed`: tabs opened and closed, the tab in front, views created and changed. An action acts
 only in that window. One that declines there (a taken view name, text that no longer fits, a
 graph another window has open) changes nothing, answers `declined` with why, and tells the
-person the same.
+person the same. A window whose graph's server is not `ready` cannot read: a `do` there
+answers with its `server` too, and what it opened shows its rows only once the server answers.
 
 To show what a tab's `link` names, or any `omnigraph-studio://` link, in a window, use
 `studio::ShowLink`; to show a graph of the person's list, or one `behind` the window's graph,

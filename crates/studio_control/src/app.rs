@@ -276,8 +276,21 @@ async fn run_recorded(raw: &Value, record: Option<u64>, cx: &mut AsyncApp) -> An
         let after = (snapshot(cx), views(cx), live_tabs(cx));
         let changed = changes::changed(moment(&ran.before), moment(&after), &ran.window);
         mark_opened_by_program(&changed.tabs_opened, cx);
-        Ok(json!({"window": ran.window, "revision": after.0.revision,
-                  "epoch": after.0.epoch, "changed": changed}))
+        let mut answer = json!({"window": ran.window, "revision": after.0.revision,
+                  "epoch": after.0.epoch, "changed": changed});
+        // A window whose graph's server Studio cannot reach now: what the call opened or
+        // changed there cannot read, which the answer says rather than leave it to look done.
+        let server = after
+            .0
+            .windows
+            .iter()
+            .find(|window| window.id == ran.window)
+            .and_then(|window| window.server.clone())
+            .filter(|server| !server.ready());
+        if let Some(server) = server {
+            answer["server"] = serde_json::to_value(server).unwrap_or_default();
+        }
+        Ok(answer)
     })
 }
 
@@ -931,6 +944,47 @@ mod tests {
                 "{secret} reached the activity: {said}"
             );
         }
+    }
+
+    /// A window whose graph's server Studio cannot reach says so in `view`, why included, and a
+    /// call there says the window cannot read; `events` hears the server go (agent stress test,
+    /// 2026-12-17: with the server stopped, calls answered as done and `view` said nothing).
+    #[gpui::test]
+    fn a_server_studio_cannot_reach_is_said_in_view_and_answers(cx: &mut TestAppContext) {
+        let (workspace, cx, _dir) = studio(true, cx);
+        let tab = open_tab(&workspace, "Person", cx);
+        let connection = workspace.read_with(cx, |workspace, cx| {
+            workspace.session().unwrap().read(cx).connection.clone()
+        });
+        connection.update(cx, |connection, cx| {
+            connection.state = graph_store::ConnectionState::Ready;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let view = call("view", json!({}), cx).unwrap();
+        assert_eq!(view["windows"][0]["server"]["state"], "ready");
+        let before = view["revision"].as_u64().unwrap();
+        connection.update(cx, |connection, cx| {
+            connection.state =
+                graph_store::ConnectionState::Unreachable("the connection was refused".into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let view = call("view", json!({}), cx).unwrap();
+        assert!(view["revision"].as_u64().unwrap() > before, "the revision rises");
+        assert_eq!(
+            view["windows"][0]["server"],
+            json!({"state": "unreachable", "why": "the connection was refused"})
+        );
+        let done = call(
+            "do",
+            json!({"name": "studio::CloseTab", "args": {"tab": tab}}),
+            cx,
+        )
+        .unwrap();
+        assert_eq!(done["server"]["state"], "unreachable", "{done}");
+    }
+
     /// `view`, every `do` answer and `events` name this Studio by its epoch, one for the process:
     /// the revision and the window and tab ids start again in a Studio that restarted, so an agent
     /// compares a revision only under the epoch it read it with (agent stress test, 2026-12-17).
