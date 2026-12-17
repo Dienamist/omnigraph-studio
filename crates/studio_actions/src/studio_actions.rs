@@ -347,7 +347,7 @@ pub mod workspace {
         #[serde(default)]
         pub beside: bool,
     }
-    entry!(OpenViewAt: agents(AgentEffect::Window));
+    entry!(OpenViewAt: agents(AgentEffect::Window).purpose(Purpose::Tabs));
 
     /// Close one tab by its id, as the workspace snapshot names it (`tab:12`), wherever it is
     /// in the window, a graph open behind included. A tab with unsaved work asks first, as
@@ -357,7 +357,7 @@ pub mod workspace {
     pub struct CloseTab {
         pub tab: String,
     }
-    entry!(CloseTab: agents(AgentEffect::Window).unbound());
+    entry!(CloseTab: agents(AgentEffect::Window).unbound().purpose(Purpose::Tabs).common(10));
 
     actions!(
         studio,
@@ -387,9 +387,9 @@ pub mod workspace {
             /// with the `perf` feature.
             ToggleFrameOverlay: person(Window),
             /// Go back to the previous location.
-            GoBack: agents(AgentEffect::Window),
+            GoBack: agents(AgentEffect::Window).purpose(Purpose::Tabs),
             /// Go forward to the next location.
-            GoForward: agents(AgentEffect::Window),
+            GoForward: agents(AgentEffect::Window).purpose(Purpose::Tabs),
             /// Quit Studio.
             Quit: person(Outside),
             /// Close the active tab.
@@ -471,7 +471,7 @@ pub mod workspace {
     pub struct ShowLink {
         pub url: String,
     }
-    entry!(ShowLink: agents(AgentEffect::Window).unbound());
+    entry!(ShowLink: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph).common(6));
 
     /// Show a graph of your list, or one open in this window behind the graph it shows, in this
     /// window, by its address's key, as the workspace snapshot names it. A graph another window
@@ -481,7 +481,7 @@ pub mod workspace {
     pub struct ShowListedGraph {
         pub key: String,
     }
-    entry!(ShowListedGraph: agents(AgentEffect::Window).unbound());
+    entry!(ShowListedGraph: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph).common(5));
 
     /// Take a graph out of your list, by its address's key, and delete what Studio keeps of it
     /// on this computer: its tabs, drafts and saved queries. The graph itself is not touched.
@@ -601,21 +601,21 @@ pub mod graph {
             /// Open the commit history.
             OpenHistory: person(Window).unbound(),
             /// Show what the active tab shows as a table.
-            OpenAsTable: agents(AgentEffect::Window).unbound(),
+            OpenAsTable: agents(AgentEffect::Window).unbound().purpose(Purpose::Rows),
             /// Show what the active tab shows as a page.
-            OpenAsPage: agents(AgentEffect::Window).unbound(),
+            OpenAsPage: agents(AgentEffect::Window).unbound().purpose(Purpose::Node),
             /// Show what the active tab shows as a tree of its relationships.
-            OpenAsTree: agents(AgentEffect::Window).unbound(),
+            OpenAsTree: agents(AgentEffect::Window).unbound().purpose(Purpose::Node),
             /// Show what the active tab shows on a canvas.
-            OpenAsCanvas: agents(AgentEffect::Window).unbound(),
+            OpenAsCanvas: agents(AgentEffect::Window).unbound().purpose(Purpose::Node),
             /// Show the schema as a map.
-            OpenAsMap: agents(AgentEffect::Window).unbound(),
+            OpenAsMap: agents(AgentEffect::Window).unbound().purpose(Purpose::Schema),
             /// Show the schema's source.
-            OpenAsSource: agents(AgentEffect::Window).unbound(),
+            OpenAsSource: agents(AgentEffect::Window).unbound().purpose(Purpose::Schema),
             /// Show this branch's review against main.
-            OpenAsReview: agents(AgentEffect::Window).unbound(),
+            OpenAsReview: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph),
             /// Show this branch's commits.
-            OpenAsHistory: agents(AgentEffect::Window).unbound(),
+            OpenAsHistory: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph),
             /// Create a branch from the current branch.
             CreateBranch: person(Graph).unbound(),
             /// Delete the current branch.
@@ -627,7 +627,7 @@ pub mod graph {
     #[derive(Clone, Debug, Default, PartialEq, Action)]
     #[action(namespace = studio_graph)]
     pub struct OpenAsCards;
-    entry!(OpenAsCards: agents(AgentEffect::Window).unbound());
+    entry!(OpenAsCards: agents(AgentEffect::Window).unbound().purpose(Purpose::Rows).common(2));
 
     /// Open a node or edge type's table.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -655,7 +655,7 @@ pub mod graph {
         #[serde(default)]
         pub separate: bool,
     }
-    entry!(OpenType: agents(AgentEffect::Window).unbound());
+    entry!(OpenType: agents(AgentEffect::Window).unbound().purpose(Purpose::Rows).common(1));
 
     /// Open the schema's map: the graph's types and how they relate, one type at a time.
     #[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema, Action)]
@@ -751,7 +751,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(ShowSetInCards: agents(AgentEffect::Window).unbound());
+    entry!(ShowSetInCards: agents(AgentEffect::Window).unbound().purpose(Purpose::Rows));
 
     /// Draw a query result's nodes on a canvas of their own, linking the nodes of each row
     ///.
@@ -819,7 +819,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(OpenSavedView: agents(AgentEffect::Window).unbound());
+    entry!(OpenSavedView: agents(AgentEffect::Window).unbound().purpose(Purpose::Rows).common(8));
 
     /// Put back a view that was deleted, where it was in its graph's list (spec 024). Offered
     /// by the toast a delete leaves.
@@ -851,7 +851,7 @@ pub mod graph {
         #[serde(default)]
         pub idempotency_key: Option<String>,
     }
-    entry!(CreateView: agents(AgentEffect::Views).unbound());
+    entry!(CreateView: agents(AgentEffect::Views).unbound().purpose(Purpose::Rows).common(9));
 
     /// Change a graph's saved view (spec 024), by its id: with `name`, rename it; with `view`,
     /// change what it shows, its filters, order, grouping, columns and a query's parameters,
@@ -868,7 +868,7 @@ pub mod graph {
         #[serde(default)]
         pub view: Option<crate::views::SavedView>,
     }
-    entry!(UpdateView: agents(AgentEffect::Views).unbound());
+    entry!(UpdateView: agents(AgentEffect::Views).unbound().purpose(Purpose::Rows));
 
     /// Open one node as a page in its own tab, read at the branch head or at a commit.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -888,7 +888,7 @@ pub mod graph {
         #[schemars(skip)]
         pub list: Option<PageList>,
     }
-    entry!(OpenNodePage: agents(AgentEffect::Window).unbound());
+    entry!(OpenNodePage: agents(AgentEffect::Window).unbound().purpose(Purpose::Node).common(3));
 
     impl OpenNodePage {
         /// A page of one node, from no list, keeping the tab it is opened from.
@@ -963,7 +963,7 @@ pub mod graph {
     pub struct NewQueryWithText {
         pub text: String,
     }
-    entry!(NewQueryWithText: agents(AgentEffect::Window).unbound());
+    entry!(NewQueryWithText: agents(AgentEffect::Window).unbound().purpose(Purpose::Schema));
 
     /// Open a `.gq` file in a query tab; without a path, choose one.
     #[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1001,7 +1001,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(OpenStoredQuery: agents(AgentEffect::Window).unbound());
+    entry!(OpenStoredQuery: agents(AgentEffect::Window).unbound().purpose(Purpose::Schema));
 
     /// Show a node's history: who changed it, when and how, newest first (spec 046).
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1013,7 +1013,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(ShowNodeHistory: agents(AgentEffect::Window).unbound());
+    entry!(ShowNodeHistory: agents(AgentEffect::Window).unbound().purpose(Purpose::Node));
 
     /// Walk a node's relationships on a canvas of its own.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1028,7 +1028,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(ShowNodeOnCanvas: agents(AgentEffect::Window).unbound());
+    entry!(ShowNodeOnCanvas: agents(AgentEffect::Window).unbound().purpose(Purpose::Node).common(4));
 
     /// Walk a node's relationships in a tree of its own.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1043,7 +1043,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(ShowNodeInTree: agents(AgentEffect::Window).unbound());
+    entry!(ShowNodeInTree: agents(AgentEffect::Window).unbound().purpose(Purpose::Node));
 
     /// Open a branch: its review against main, or for main, which merges into nothing, its
     /// history. The window stays on the branch it reads.
@@ -1055,7 +1055,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(OpenBranch: agents(AgentEffect::Window).unbound());
+    entry!(OpenBranch: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph).common(7));
 
     /// Open one branch's commits.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1066,7 +1066,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(OpenBranchHistory: agents(AgentEffect::Window).unbound());
+    entry!(OpenBranchHistory: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph));
 
     /// Open one commit's changes.
     #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema, Action)]
@@ -1077,7 +1077,7 @@ pub mod graph {
         #[serde(default)]
         pub preview: bool,
     }
-    entry!(OpenCommit: agents(AgentEffect::Window).unbound());
+    entry!(OpenCommit: agents(AgentEffect::Window).unbound().purpose(Purpose::Graph));
 
     /// Create a branch that starts at a published commit, with that commit's data and history
     ///.
@@ -1335,7 +1335,7 @@ pub mod node {
         #[schemars(skip)]
         pub text: Option<String>,
     }
-    entry!(OpenText: agents(AgentEffect::Window).unbound());
+    entry!(OpenText: agents(AgentEffect::Window).unbound().purpose(Purpose::Node));
 
     impl OpenText {
         /// The property's editor, reading the branch head, with nothing typed.
@@ -1366,7 +1366,7 @@ pub mod node {
         /// Each over the editor's text as it is when the edit lands, none overlapping another.
         pub edits: Vec<TextEdit>,
     }
-    entry!(EditText: agents(AgentEffect::Window).unbound());
+    entry!(EditText: agents(AgentEffect::Window).unbound().purpose(Purpose::Node));
 
     /// One change to a text: what lies between two UTF-8 byte offsets becomes `text`.
     #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
