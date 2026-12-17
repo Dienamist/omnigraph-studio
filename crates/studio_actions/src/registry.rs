@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use gpui::{Action, App, Global, Window};
+use gpui::{Action, App, Global, Task, Window};
 
 /// The most an action changes when it runs. An action made for a write has that write's
 /// effect even when it asks first, or stops at a draft that the person saves.
@@ -570,6 +570,8 @@ pub fn unavailable(action: &dyn Action, cx: &App) -> Option<&'static str> {
 struct Declined {
     listening: bool,
     reason: Option<String>,
+    /// The decisions the action gave to land after a read ([`decide_later`]).
+    later: Vec<Task<Option<String>>>,
 }
 
 impl Global for Declined {}
@@ -596,7 +598,40 @@ pub fn listen(cx: &mut App) {
     cx.set_global(Declined {
         listening: true,
         reason: None,
+        later: Vec::new(),
     });
+}
+
+/// Whether a program's call is listening for the action running to decline ([`listen`]).
+pub fn listening(cx: &App) -> bool {
+    cx.try_global::<Declined>()
+        .is_some_and(|declined| declined.listening)
+}
+
+/// Gives the decision of an action that can tell whether it declines only after a read (whether
+/// the branch it names exists, which the list Studio holds may not know yet): `decision` says
+/// why it declines, or nothing when it went ahead. A program's call that ran the action answers
+/// once the decision lands ([`decided_later`]); with none listening, it runs on its own, and the
+/// action tells the person itself. Whether a program's call is listening.
+pub fn decide_later(decision: Task<Option<String>>, cx: &mut App) -> bool {
+    let listening = cx
+        .try_global::<Declined>()
+        .is_some_and(|declined| declined.listening);
+    if listening {
+        cx.global_mut::<Declined>().later.push(decision);
+    } else {
+        decision.detach();
+    }
+    listening
+}
+
+/// The decisions the action run since [`listen`] gave to land later ([`decide_later`]), for the
+/// caller to wait on before it answers.
+pub fn decided_later(cx: &mut App) -> Vec<Task<Option<String>>> {
+    match cx.try_global::<Declined>() {
+        Some(_) => std::mem::take(&mut cx.global_mut::<Declined>().later),
+        None => Vec::new(),
+    }
 }
 
 /// Why the action run since [`listen`] declined, if it did; stops listening.

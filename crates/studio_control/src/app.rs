@@ -239,8 +239,10 @@ fn live_tabs(cx: &App) -> Tabs {
 /// its arguments, the window, that it is available there), dispatched in that window through
 /// the registry, and answered with the revision and what changed once its effects flushed: in
 /// the next update, with nothing awaited between, so no input and no other task runs between
-/// the dispatch and the answer. What an action starts that lands later (a read's rows) is not
-/// in the answer; `events` says when the revision rises again.
+/// the dispatch and the answer; or, for an action that can decide only after a read
+/// ([`registry::decide_later`]: whether the branch it names exists), once that decision lands.
+/// What an action starts that lands later (a read's rows) is not in the answer; `events` says
+/// when the revision rises again.
 async fn run(raw: &Value, cx: &mut AsyncApp) -> Answer {
     let record = cx.update(|cx| begin(raw, cx));
     let answer = run_recorded(raw, record, cx).await;
@@ -269,10 +271,19 @@ fn begin(raw: &Value, cx: &mut App) -> Option<u64> {
 
 async fn run_recorded(raw: &Value, record: Option<u64>, cx: &mut AsyncApp) -> Answer {
     let ran = cx.update(|cx| check_and_dispatch(raw, record, cx))?;
-    cx.update(|cx| {
-        if let Some(reason) = registry::declined(cx) {
+    let later = cx.update(|cx| match registry::declined(cx) {
+        Some(reason) => Err(CallError::new(Code::Declined, reason)),
+        None => Ok(registry::decided_later(cx)),
+    })?;
+    // An action that decides only after a read (whether the branch it names exists) is
+    // answered once it has: declined with its reason, or with what it then did. The activity
+    // record ends with that outcome too ([`run`]).
+    for decision in later {
+        if let Some(reason) = decision.await {
             return Err(CallError::new(Code::Declined, reason));
         }
+    }
+    cx.update(|cx| {
         let after = (snapshot(cx), views(cx), live_tabs(cx));
         let changed = changes::changed(moment(&ran.before), moment(&after), &ran.window);
         mark_opened_by_program(&changed.tabs_opened, cx);
@@ -983,6 +994,46 @@ mod tests {
         )
         .unwrap();
         assert_eq!(done["server"]["state"], "unreachable", "{done}");
+    }
+
+    /// An action that can decide only after a read (whether the branch it names exists) is
+    /// answered once the decision lands: declined with its reason, which a branch that does not
+    /// exist gives (agent stress test, 2026-12-17: `OpenBranch` to a missing branch answered as
+    /// done and opened a tab to say 404).
+    #[gpui::test]
+    fn a_call_is_answered_once_its_actions_late_decision_lands(cx: &mut TestAppContext) {
+        let (workspace, cx, _dir) = studio(true, cx);
+        // A stand-in for the branch actions' handler (review's and history's), to test the
+        // control socket alone; theirs is `review`'s `a_branch_the_graph_does_not_have_declines`.
+        workspace.update(cx, |workspace, cx| {
+            // Drawn again, so its root carries the handler.
+            cx.notify();
+            workspace.register_action(
+                |_, action: &studio_actions::graph::OpenBranch, _, cx| {
+                    let branch = action.branch.clone();
+                    let decision = cx.background_spawn(async move {
+                        (branch == "nope").then(|| "dev has no branch nope.".to_owned())
+                    });
+                    studio_actions::registry::decide_later(decision, cx);
+                },
+            );
+        });
+        cx.run_until_parked();
+        let declined = call(
+            "do",
+            json!({"name": "studio_graph::OpenBranch", "args": {"branch": "nope"}}),
+            cx,
+        )
+        .expect_err("declined");
+        assert_eq!(declined.code, Code::Declined);
+        assert_eq!(declined.message, "dev has no branch nope.");
+        let went = call(
+            "do",
+            json!({"name": "studio_graph::OpenBranch", "args": {"branch": "feature"}}),
+            cx,
+        )
+        .expect("went ahead");
+        assert!(went["changed"].is_object());
     }
 
     /// `view`, every `do` answer and `events` name this Studio by its epoch, one for the process:

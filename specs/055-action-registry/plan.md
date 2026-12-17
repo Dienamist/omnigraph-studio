@@ -310,7 +310,12 @@ revision is higher than the last one it read.
   effects have flushed and nothing else has run: `{"window", "revision", "changed"}`, or
   `declined` with the reason an action gives when it declines in its window
   (`registry::decline`; Decisions). An error toast shown while the action runs is its decline,
-  so a refusal the person is told of is the one the caller hears. `changed` lists the tabs opened and closed, compared by the
+  so a refusal the person is told of is the one the caller hears. An action that can decide only
+  after a read gives its decision to `registry::decide_later`, and the call answers once it lands:
+  `OpenBranch` and `OpenBranchHistory` open at once when the branch list Studio holds has the branch,
+  else ask the server (`GraphSession::read_branch`, as a branch made a moment ago with the CLI is
+  not in that list yet), and decline a branch the graph does not have, naming the branches it has,
+  rather than open a tab that cannot be read (agent stress test, 2026-12-17, findings row 10). `changed` lists the tabs opened and closed, compared by the
   items every window holds, the graphs open behind included, and not counting tabs reopened
   from a graph's saved state; the focus, from the snapshots; and the saved views created or
   changed, as settings hold them. Only the tabs opened are marked "Opened by another program". What an

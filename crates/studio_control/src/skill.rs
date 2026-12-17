@@ -73,8 +73,11 @@ every window and tab id started again. It holds no row values and no text: read 
 `changed`: tabs opened and closed, the tab in front, views created and changed. An action acts
 only in that window. One that declines there (a taken view name, text that no longer fits, a
 graph another window has open) changes nothing, answers `declined` with why, and tells the
-person the same. A window whose graph's server is not `ready` cannot read: a `do` there
-answers with its `server` too, and what it opened shows its rows only once the server answers.
+person the same. A window whose graph's server is not `ready` cannot read: a `do` there answers
+with its `server` too, and what it opened shows its rows only once the server answers. An
+action that names a branch the graph does not have declines with the branches it has; Studio
+asks the server first, so a branch made a moment ago with the CLI is found, and the call
+answers once it has.
 
 To show what a tab's `link` names, or any `omnigraph-studio://` link, in a window, use
 `studio::ShowLink`; to show a graph of the person's list, or one `behind` the window's graph,

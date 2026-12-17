@@ -3138,6 +3138,78 @@ impl Workspace {
         self.server_notices = notices;
     }
 
+    /// Runs `open` once the shown graph is known to have `branch`: at once when the branch list
+    /// Studio holds has it, else once the server says so ([`GraphSession::read_branch`]), since a
+    /// branch made a moment ago elsewhere (by the CLI, an agent) is not in that list yet. A branch
+    /// the graph does not have declines: the person is told, and a program's call that named it
+    /// hears why ([`studio_actions::registry::decide_later`]), rather than a tab opening to say
+    /// it could not be read (agent stress test, 2026-12-17).
+    pub fn open_with_branch(
+        &mut self,
+        branch: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        open: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let held = session
+            .read(cx)
+            .branches
+            .loaded()
+            .is_some_and(|branches| branches.contains(&branch));
+        if held {
+            open(self, window, cx);
+            return;
+        }
+        let graph = session.read(cx).graph_id.clone();
+        let read = session.update(cx, |session, cx| session.read_branch(&branch, cx));
+        let for_program = studio_actions::registry::listening(cx);
+        let decision = cx.spawn_in(window, async move |this, cx| {
+            let reason = match read.await {
+                Ok((true, _)) => {
+                    this.update_in(cx, |this, window, cx| open(this, window, cx))
+                        .ok();
+                    return None;
+                }
+                Ok((false, branches)) => {
+                    const NAMED: usize = 10;
+                    let mut named = branches.iter().take(NAMED).cloned().collect::<Vec<_>>();
+                    if branches.len() > NAMED {
+                        named.push(format!("and {} more", branches.len() - NAMED));
+                    }
+                    format!(
+                        "{graph} has no branch {branch}. Its branches: {}.",
+                        named.join(", ")
+                    )
+                }
+                Err(error) => {
+                    format!("Studio could not read {graph}'s branches to open {branch}: {error}")
+                }
+            };
+            this.update(cx, |this, cx| {
+                this.show_late_decline(reason.clone(), for_program, cx)
+            })
+            .ok();
+            Some(reason)
+        });
+        studio_actions::registry::decide_later(decision, cx);
+    }
+
+    /// Says why an action declined once a read it waited on landed
+    /// ([`studio_actions::registry::decide_later`]): `for_program` when a program's call ran it,
+    /// which hears the reason, so the toast goes by itself as that call's decline does; else it
+    /// stays until dismissed, as the person's own errors do.
+    pub fn show_late_decline(
+        &mut self,
+        message: impl Into<SharedString>,
+        for_program: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.push_toast_as(ToastKind::Error, message.into(), None, None, for_program, cx);
+    }
+
     /// Shows a toast, about `graph` when it is about one.
     fn push_toast(
         &mut self,
@@ -3152,6 +3224,19 @@ impl Workspace {
         // own errors stay until dismissed (spec 002).
         let a_programs = kind == ToastKind::Error
             && studio_actions::registry::decline(message.to_string(), cx);
+        self.push_toast_as(kind, message, action, graph, a_programs, cx);
+    }
+
+    /// [`Self::push_toast`], told whether an error is a program's call's decline.
+    fn push_toast_as(
+        &mut self,
+        kind: ToastKind,
+        message: SharedString,
+        action: Option<FollowUp>,
+        graph: Option<GraphAt>,
+        a_programs: bool,
+        cx: &mut Context<Self>,
+    ) {
         let remaining = match kind {
             ToastKind::Error if !a_programs => None,
             ToastKind::Error | ToastKind::Info | ToastKind::Success => Some(TOAST_DURATION),
