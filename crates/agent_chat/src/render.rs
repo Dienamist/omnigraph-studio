@@ -1355,6 +1355,9 @@ impl AgentChatPanel {
             live.shown_access(),
         );
         let running_generation = live.launched().is_some();
+        // Whether programs may control Studio, for the generation running or the next one: what
+        // runs without asking depends on it.
+        let control = live.shown_control(cx);
         let spoken = live.conversation.model.clone();
         let has_value = !self.composer.read(cx).text(cx).trim().is_empty();
         let info = provider.info();
@@ -1547,10 +1550,11 @@ impl AgentChatPanel {
         // What the program was told at launch, and so what is left to the person (finding 2):
         // in the agent's own words, as its row in the provider table says them. Not while a
         // turn runs: its program starts again with the new access.
+        let told = info.says(access, control);
         let says = if running_generation {
-            format!("Running as told at its start: {}", info.policy(access).says)
+            format!("Running as told at its start: {told}")
         } else {
-            format!("From your next message: {}", info.policy(access).says)
+            format!("From your next message: {told}")
         };
         let access_select = PopoverMenu::new("agent-access-menu")
             .with_handle(self.permission_menu.clone())

@@ -534,7 +534,7 @@ pub(crate) fn reach(provider: ProviderId, access: Access, demo: bool, control: b
         "{} runs on this computer with its own sign-in, in this session's working folder, shown \
          under the composer. It starts when you send a message. {} {studio}",
         info.label,
-        info.policy(access).says,
+        info.says(access, control),
     )
 }
 
