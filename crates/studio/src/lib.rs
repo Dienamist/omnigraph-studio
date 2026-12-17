@@ -2785,7 +2785,10 @@ mod start_tests {
         socket_do("studio::ShowLink", serde_json::json!({"url": url}), &id, cx).expect("shown");
         assert_eq!(shown(&windows, cx), ["notes", "extra"]);
         let listed = registry.read_with(cx, |registry, _| {
-            registry.entries().iter().any(|entry| entry.address.key() == extra)
+            registry
+                .entries()
+                .iter()
+                .any(|entry| entry.address.key() == extra)
         });
         assert!(!listed, "the environment's graph is in no list");
         let tab = second
@@ -2855,7 +2858,9 @@ mod start_tests {
                 .cloned()
                 .expect("the environment's server")
         });
-        server.update(cx, |server, _| server.server.known_graphs.push("served".into()));
+        server.update(cx, |server, _| {
+            server.server.known_graphs.push("served".into())
+        });
         let served = people.key().replace("/people", "/served");
         let before = registry.read_with(cx, |registry, _| registry.entries().len());
         socket_do(

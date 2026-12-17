@@ -3207,7 +3207,14 @@ impl Workspace {
         for_program: bool,
         cx: &mut Context<Self>,
     ) {
-        self.push_toast_as(ToastKind::Error, message.into(), None, None, for_program, cx);
+        self.push_toast_as(
+            ToastKind::Error,
+            message.into(),
+            None,
+            None,
+            for_program,
+            cx,
+        );
     }
 
     /// Shows a toast, about `graph` when it is about one.
@@ -3222,8 +3229,8 @@ impl Workspace {
         // An error while another program's call runs is that call's decline: the program hears
         // why, and the control socket's record keeps it, so its toast goes by itself. The person's
         // own errors stay until dismissed (spec 002).
-        let a_programs = kind == ToastKind::Error
-            && studio_actions::registry::decline(message.to_string(), cx);
+        let a_programs =
+            kind == ToastKind::Error && studio_actions::registry::decline(message.to_string(), cx);
         self.push_toast_as(kind, message, action, graph, a_programs, cx);
     }
 

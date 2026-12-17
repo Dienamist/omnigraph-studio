@@ -982,7 +982,10 @@ mod tests {
         });
         cx.run_until_parked();
         let view = call("view", json!({}), cx).unwrap();
-        assert!(view["revision"].as_u64().unwrap() > before, "the revision rises");
+        assert!(
+            view["revision"].as_u64().unwrap() > before,
+            "the revision rises"
+        );
         assert_eq!(
             view["windows"][0]["server"],
             json!({"state": "unreachable", "why": "the connection was refused"})
@@ -1008,15 +1011,13 @@ mod tests {
         workspace.update(cx, |workspace, cx| {
             // Drawn again, so its root carries the handler.
             cx.notify();
-            workspace.register_action(
-                |_, action: &studio_actions::graph::OpenBranch, _, cx| {
-                    let branch = action.branch.clone();
-                    let decision = cx.background_spawn(async move {
-                        (branch == "nope").then(|| "dev has no branch nope.".to_owned())
-                    });
-                    studio_actions::registry::decide_later(decision, cx);
-                },
-            );
+            workspace.register_action(|_, action: &studio_actions::graph::OpenBranch, _, cx| {
+                let branch = action.branch.clone();
+                let decision = cx.background_spawn(async move {
+                    (branch == "nope").then(|| "dev has no branch nope.".to_owned())
+                });
+                studio_actions::registry::decide_later(decision, cx);
+            });
         });
         cx.run_until_parked();
         let declined = call(

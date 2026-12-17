@@ -400,7 +400,11 @@ fn left_out_last(snapshot: &mut WorkspaceSnapshot) -> Option<usize> {
     }
     // A window's graphs behind go before the graph it shows.
     for window in snapshot.windows.iter_mut().rev() {
-        let behind = window.behind.iter_mut().rev().flat_map(|graph| graph.panes.iter_mut().rev());
+        let behind = window
+            .behind
+            .iter_mut()
+            .rev()
+            .flat_map(|graph| graph.panes.iter_mut().rev());
         for pane in behind.chain(window.panes.iter_mut().rev()) {
             if let Some(tab) = pane.tabs.pop() {
                 if pane.active.is_some_and(|active| active >= pane.tabs.len()) {

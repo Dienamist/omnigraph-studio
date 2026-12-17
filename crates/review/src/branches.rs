@@ -1408,7 +1408,10 @@ mod tests {
                 )
             });
             cx.run_until_parked();
-            assert_eq!(cx.update(|_, cx| studio_actions::registry::declined(cx)), None);
+            assert_eq!(
+                cx.update(|_, cx| studio_actions::registry::declined(cx)),
+                None
+            );
             let later = cx.update(|_, cx| studio_actions::registry::decided_later(cx));
             cx.run_until_parked();
             let decisions: Vec<Option<String>> = later
