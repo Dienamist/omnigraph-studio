@@ -5,7 +5,9 @@ text actions, and the actions Agent tasks offers); step 3 built 2026-12-14 (the 
 client, `events`, the skill and `CloseTab`; the live check with Claude Code in the Validation log),
 and its review's twelve findings fixed 2026-12-15 (Corrections); 2026-12-16: the gate on by
 default, and an action to install the command; 2026-12-16: named by what it is, the control
-socket, with the setting `control.enabled` for any program the person runs (Decisions)
+socket, with the setting `control.enabled` for any program the person runs (Decisions);
+2026-12-17: the status bar's item says "Control on" and shows what programs do (What the person
+sees)
 
 ## Problem
 
@@ -242,7 +244,10 @@ revision is higher than the last one it read.
   a development build never answers for the installed app. The control socket listens from launch and
   holds 8 connections. A new connection beyond that is answered `busy` and closed.
 - **Protocol.** JSON lines: `{"id", "method", "params"}` in, then `{"id", "result"}` or
-  `{"id", "error": {"code", "message"}}` out. Methods are `help`, `view`, `do` and `events`. A
+  `{"id", "error": {"code", "message"}}` out. Methods are `help`, `view`, `do` and `events`.
+  `do` takes `name`, `args`, `window` and `caller`, who asks by its own name (What the person
+  sees). `help` lists them as `do`, and the client sends `caller` only to a Studio that lists
+  it: an older Studio refuses a `do` with a parameter it does not know. A
   call has one deadline, 10 s from queueing it to its answer: past it the call is answered
   `timeout`, even when it could not be queued, and a call Studio had not taken up by then is
   never run. A connection may wait for a call to start as long as it likes; once its first byte
@@ -261,7 +266,7 @@ revision is higher than the last one it read.
   `ambiguous` (with `candidates`), `not_available`, `declined`, `timeout`, `too_large`, `busy`,
   `bad_request`, `unknown_method` and `failed`.
 - **The gate.** The setting `control.enabled` ("Allow other programs, such as agents, to control Studio") is on by default
-  (Decisions, 2026-12-16), and the status bar says "Other programs can control Studio" while it is on.
+  (Decisions, 2026-12-16), and the status bar says "Control on" while it is on (What the person sees).
   While it is off, `view`, `do` and `events` answer `refused` with "Other programs can't control Studio.
   Turn on Settings › Control › Allow other programs, such as agents, to control Studio." `help` always answers. With no
   settings read at all, the control socket refuses. A settings file that does not read, at a
@@ -303,8 +308,42 @@ revision is higher than the last one it read.
   events and never inside one, as the palette's dispatch does.
 - **What the person sees.** A tab another program opened carries "Opened by another program" in its tooltip
   until the person focuses it: until a key or a click of theirs lands while it has the
-  keyboard. A tab that goes takes its mark with it. When the gate is on, the status bar shows
-  "Other programs can control Studio", and clicking it opens Settings at Control, in all graphs' scope.
+  keyboard. A tab that goes takes its mark with it. When the gate is on, the status bar's control
+  item shows what programs do (2026-12-17, Ragnor: "write remote control active or so and then
+  display dynamic the actions being executed cleanly"):
+
+  | When | The item says |
+  |---|---|
+  | Nothing ran within the settle delay | "Control on" |
+  | One action of a program's, running | "claude: Graph: open type…" |
+  | It ended | "claude: Graph: open type · done", or "· declined: " and its reason |
+  | Several, each begun within the settle delay of the one before | "claude: 3 actions · done", "· 1 declined", or "2 programs: 3 actions…" |
+
+  The delay is `activity::SETTLE`, 3 s after a burst's last action ends; then it says "Control
+  on" again. A line longer than 60 characters is cut, and its tooltip says the rest. Only the
+  words change: nothing moves, blinks or animates, so reduced motion has nothing to stop. A click
+  opens the recent actions, newest first: who, the action's title, how it ended, the window it
+  acted in ("this window", or the graph the other shows) and how long ago, with "Control
+  settings…" below them, which opens Settings at Control, in all graphs' scope.
+
+  Both are views of one source, `studio_control::activity`: the stream of the actions `do` ran,
+  each recorded when the gate lets it through for an action the registry has, placed when its
+  window resolves, and ended with its answer. It keeps the last 20 (`activity::KEPT`) in
+  memory; nothing is written. A record holds the caller's label, the action's registry name, the
+  window and graph, its times and its outcome. The title is the registry's (`registry::title`,
+  the palette's label), so no list of labels is kept beside it. A decline keeps the words the
+  window gave the person; a refusal before the action ran (`bad_args`, `not_offered`,
+  `not_available`, …) is said in fixed words by its code, never its message, which can repeat
+  what the caller sent. No argument reaches a record, so no row value or query text reaches the
+  item or the list.
+
+  **Who** is data. `do`'s `caller` is the caller's own name: the client sends `--caller NAME`,
+  else `OMNIGRAPH_STUDIO_CALLER` from its environment, else the program that ran it, its parent
+  process, past the shells and wrappers between (`studio_control::caller::PASSED_THROUGH`), so a
+  coding agent that runs commands through a shell is named and not its shell. A program that
+  starts agents sets the variable for them: Studio's agent panel (spec 056) names its agents
+  "Agent panel" so. The name is untrusted: Studio makes it one line of at most 32 characters,
+  shows it, and uses it for nothing else. With none, it says "A program".
 
 ### The client
 
@@ -428,7 +467,7 @@ stays the person's: `SaveText`, `SaveField`, `SaveDrafts` and `SaveNodeDrafts` a
 | Agents edit drafts, never save | Offer `SaveText` | A save is a graph write (III, IV). The person keeps the decision, and the draft is the model that typing already uses |
 | One gate, with the person's switch, on by default (2026-12-16; it was off until then) | No gate, because the socket is owner-only; a gate per action; off by default | The person's call (Ragnor, 2026-12-16): an agent the person runs is the person's own process, the control socket is owner-only, and what agents may run is limited by the registry's types (`AgentEffect`: no graph write, no setting), so asking first bought little and cost every first use. The gate stays the person's off switch: off, everything but `help` is refused, and the status bar says when it is on, so it is never on unseen. Per-action reach is still the finer control |
 | An action installs the command (`studio::InstallCommand`), per platform as data (`Placement`): a link in `/usr/local/bin` on macOS, asking for a password only when needed; in `~/.local/bin` on Linux; Studio's folder on the user's PATH on Windows | Tell the person the path inside the app (the first build); a link everywhere; the Windows installer adding the PATH | It is what Zed and VS Code do, from the palette, where the person finds it. A link needs developer mode on Windows, so there the folder joins the PATH, which the action can do as the person, and which also serves a zip install. The installer's PATH task would cover only installer installs and cannot be run here. Effect `Outside`: it writes outside the window, so it is the person's |
-| Named by what it is (Ragnor, 2026-12-16): a local control socket, as kitty calls the same thing remote control. The crate is `studio_control`, the socket `<data dir>/control/studio.sock` (its lock `control/lock`), the Windows pipe `\\.\pipe\omnigraph-studio-control-<16 hex digits>`, and the setting `control.enabled`, "Allow other programs, such as agents, to control Studio", in the settings' Control section. The status bar says "Other programs can control Studio", and a tab a call opened says "Opened by another program". The CLI's subcommands keep their names. No alias for the old key, path or pipe: nothing had shipped | "The door" (`studio_door`, `<data dir>/door/`, `agents.control`, "Allow agents to control Studio"), the name until then; keeping `agents.control` with a new label | The setting lets in any program that runs as the person, not only agents: the socket cannot tell an agent from a script, so a label naming agents alone, or a tab saying an agent opened it, said less than the truth. The label still names agents, the programs it is for. A name by what the thing is reads the same in the code, the settings file and the skill |
+| Named by what it is (Ragnor, 2026-12-16): a local control socket, as kitty calls the same thing remote control. The crate is `studio_control`, the socket `<data dir>/control/studio.sock` (its lock `control/lock`), the Windows pipe `\\.\pipe\omnigraph-studio-control-<16 hex digits>`, and the setting `control.enabled`, "Allow other programs, such as agents, to control Studio", in the settings' Control section. The status bar said "Other programs can control Studio" (since 2026-12-17 "Control on", below), and a tab a call opened says "Opened by another program". The CLI's subcommands keep their names. No alias for the old key, path or pipe: nothing had shipped | "The door" (`studio_door`, `<data dir>/door/`, `agents.control`, "Allow agents to control Studio"), the name until then; keeping `agents.control` with a new label | The setting lets in any program that runs as the person, not only agents: the socket cannot tell an agent from a script, so a label naming agents alone, or a tab saying an agent opened it, said less than the truth. The label still names agents, the programs it is for. A name by what the thing is reads the same in the code, the settings file and the skill |
 | A consent is withheld where the person's choice did not read: a settings file that does not read, or a value or key under `control` that does not, closes the gate (`CONSENTS` in the reader, `StudioSettings::withholding_consent`) (2026-12-16) | Defaults for a file that does not read, as every other setting takes; keep the gate as it was before a broken reload | The default is consent, so taking it for a file that may have said no opens the gate against the person. A table of consents keeps the rule in one place for the next one |
 | A refusal the person is shown is the action's decline: an error toast while an action runs calls `registry::decline` (2026-12-16) | Each handler calls `registry::decline` beside its toast (the first build) | Three handlers did and the rest did not, so the client heard "done" for a refused `OpenType`. One channel cannot be forgotten. The Info toasts that refused an offered action are errors now |
 | `CloseTab` closes a tab of a graph open behind there, and declines one with unsaved work behind, or one the window does not have (2026-12-16) | Decline every tab behind; show its graph and close | The workspace already closes a tab behind when it asks to. A question about unsaved work needs the graph shown, which the agent can do with `ShowListedGraph` |
@@ -463,6 +502,12 @@ stays the person's: `SaveText`, `SaveField`, `SaveDrafts` and `SaveNodeDrafts` a
 | A tab's agent mark goes when the tab does, by the workspace keeping, at each draw while any tab is marked, only marks of tabs it still holds | Remove the mark on each path a tab leaves by (close, preview replacement, a graph closed) | One place covers every path, now and any added later; it costs a set's walk only while a mark exists |
 | A first argument that is not a subcommand is refused with exit 2, unless every argument is one the platforms start Studio with | Start Studio for anything that is not a subcommand (the first build) | `omnigraph-studio veiw` started the app. The platforms start it with nothing, a link, or macOS's `-psn_…`; anything else is a mistyped command |
 
+| The status bar's item says "Control on" while the gate is on, and what programs do while they do it (2026-12-17) | Ragnor's "Remote control active"; the sentence "Other programs can control Studio" | The socket is local: only the person's own user can open it, and nothing reaches it over a network. "Remote" says otherwise, which is why the control socket is named control and not remote control (2026-12-16, above). Two words read at a glance where a sentence does not, and leave room for what a program does |
+| The item and its list are views of one stream, `studio_control::activity`, in Studio; `events` keeps streaming revisions alone | Carry each action and its outcome on `events`; a log the item and the list each keep | `events` streamed only `{"revision": n}`. Putting actions on it would show every program what every other did, under labels any of them can forge, which none needs. One stream in Studio, written where every `do` passes, cannot disagree with itself |
+| The caller names itself in `do` (`caller`), by default the program that ran the client, past its shells; `OMNIGRAPH_STUDIO_CALLER` for a program that starts agents | Studio asks the operating system who is at the socket's other end; a list of known agents | The socket's peer is the client, whose parent is the program; the client can look, where Studio would see only the client. A list of agents is a second registry that goes stale; a name is data. The variable is how the agent panel (#236) names its agents without writing their command lines. Any program can claim any name, so the name is shown and trusted for nothing |
+| An action's title is `registry::title`, made from its name, which the palette now takes from the registry too | A title field per entry; a first sentence of the doc comment | One source, no second table; the palette's label is already what the person knows the action by. A doc comment's first sentence runs long |
+| Settle 3 s after a burst's last action; a burst is calls each begun within 3 s of the last one's end | 1 s; 5 s; one line per call | An agent's calls in a turn come within a second or so, and turns a few seconds apart: 3 s joins a turn into one count without flicker between its calls, and holds a five-word outcome long enough to read (about 1.5 s, and as long to notice) without keeping it after the agent has moved on |
+| A refusal before the action ran is said in fixed words; a decline in the action's own | The error's message | A refusal's message can repeat what the caller sent (an argument that did not fit, a window named). A decline's words are the ones the window shows the person already |
 ## Deferred
 
 - **Plugins.** Not in this spec. The registry must not rule them out:
@@ -591,6 +636,12 @@ stays the person's: `SaveText`, `SaveField`, `SaveDrafts` and `SaveNodeDrafts` a
 | 2026-12-15 | A stream ends at the gate's closing even when it opens again first; the control socket's folder is private and its own user's; each end reads the peer's user; answers the client cannot tie to its call are refused; a stored query's view that reads runs when opened, one that writes does not; the Agents section opens from a graph's scope | `closing_the_gate_ends_every_stream_begun_before`, `the_control_folder_is_this_users_alone` (run as root, which can give the folder to another user), `each_end_reads_the_peers_user`, `the_client_refuses_answers_it_cannot_trust`, `a_stored_query_view_that_reads_runs_when_opened`, `the_control_section_opens_from_a_graphs_scope` | Pass |
 | 2026-12-15 | The Windows ends check each other's token user, and an `events` stream asks `PeekNamedPipe` whether its caller is there | `endpoint.rs` checked and linted alone for `x86_64-pc-windows-msvc`; the transport's tests now run on Windows in CI | Built and linted; not run with two Windows accounts, which the box cannot do |
 | 2026-12-14 | An agent's filter in a saved view's shape reads as one, and a wrong shape or operator is refused at its field before anything runs | `gq_language` `a_filter_reads_its_operator_by_key_or_name`, `type_table` `a_filters_schema_lists_every_operator`, `studio_control` `arguments_are_checked_field_by_field` (`filters[0].op` of `"equals"`); drawn offscreen with the live run's arguments: "17 rows", "status is active" | Pass |
+| 2026-12-17 | A burst of calls is one count and never says "Control on" between them; it settles 3 s after its last; a declined action shows its reason; a refusal before the action ran is said in fixed words | `studio_control` `activity::tests::a_burst_is_one_count_and_does_not_flicker` (every 50 ms from the first call until the burst settles), `a_declined_action_shows_its_reason`, `several_callers_and_one_running`; `studio` `control_status::tests::a_burst_shows_as_a_count_then_settles`, through the item, on the test clock | Pass |
+| 2026-12-17 | Every `do` the gate lets through for a registry action is a record of who, what, where and how it ended; a name the registry lacks and a call the gate refuses make none | `studio_control` `app::tests::each_call_is_a_record_of_who_did_what_and_how_it_ended` | Pass |
+| 2026-12-17 | No row value or query text a call carries reaches the record, the item's words or the list's rows | `studio_control` `app::tests::no_row_or_query_text_reaches_the_activity`: `NewQueryWithText` with a query, `CreateView` with a view named "Ada Lovelace" filtered on "Acme Holdings", `OpenType` with "Acme Holdings" in `via` | Pass |
+| 2026-12-17 | A client sends `caller` only to a Studio whose `help` lists it | `studio_control` `client::tests::the_client_refuses_answers_it_cannot_trust` (its last part: a Studio listing `caller` is sent "my script", one that does not is sent none); live, this branch's client against main's Studio, offscreen: both calls ran | Pass. Found taking the snapshots: the first build sent `caller` to main's Studio, which answered `bad_request` (`unknown field caller`) |
+| 2026-12-17 | Turning `control.enabled` off hides the item | `studio` `control_status::tests::turning_control_off_hides_the_item`: drawn, then not | Pass |
+| 2026-12-17 | The client names the program that ran it, past shells and wrappers; a name given wins | `studio_control` `caller::tests::the_caller_is_the_program_past_its_shells`, `a_name_given_wins`, `this_process_has_a_parent` | Pass on Linux; macOS reads `ps`, Windows a ToolHelp snapshot, both built by CI only |
 
 ## Steps
 
