@@ -74,9 +74,9 @@ graph another window has open) changes nothing, answers `declined` with why, and
 person the same.
 
 To show what a tab's `link` names, or any `omnigraph-studio://` link, in a window, use
-`studio::ShowLink`; to show a graph of the person's list, `studio::ShowListedGraph` with its
-key. Neither adds a graph to the list: when a link names one that is not in it, tell the person,
-who opens the link themselves.
+`studio::ShowLink`; to show a graph of the person's list, or one `behind` the window's graph,
+`studio::ShowListedGraph` with its key. Neither adds a graph to the list: when a link names one
+that is not in it, tell the person, who opens the link themselves.
 
 ## Rules
 

@@ -216,7 +216,10 @@ alone (Corrections).
 `studio_workspace::workspace_snapshot` builds it. `thing` is `"schema"`, `{"type": …}`,
 `{"node": {"type": …, "id": …}}`, `{"branch": …}` or `{"commit": …}`, or `null` for a tab that
 shows no thing (a query, the settings); `view` is the view's slug. `behind` lists the other
-graphs open in the window. `unsaved` is the tab's own answer to "is there work here that closing
+graphs open in the window, each with its `graph`, `branch`, `active_pane` and `panes` as the
+shown graph's are described (a graph reopened behind at a start has none until first shown), and
+`studio::ShowListedGraph` with a key it lists shows that graph in the window, the environment's
+server's included, which is in no list (agent stress test, 2026-12-17). `unsaved` is the tab's own answer to "is there work here that closing
 would lose" (`Item::is_dirty`).
 
 The snapshot holds identifiers, never row values or text: no tab title, no filter value, and no
